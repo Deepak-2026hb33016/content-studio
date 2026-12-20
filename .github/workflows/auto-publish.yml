@@ -1,43 +1,109 @@
 name: Auto-Publish Blog Pages & LinkedIn Kit
+
+# Runs when:
+#  1. you push an edit to queue/posts.json (e.g. set a post's status to "approved"), or
+#  2. you click Run workflow and type a post id in "approve_id" (works from the GitHub mobile app).
+# NOTE: commits made by other workflows with GITHUB_TOKEN never trigger this one, so approval
+# (a human action) is the only thing that publishes.
 on:
   push:
     branches: [main]
     paths:
-      - "site-data/insights/**"
+      - "queue/posts.json"
   workflow_dispatch:
+    inputs:
+      approve_id:
+        description: "Post id to approve and publish now (e.g. post-001). Leave empty to just re-sync."
+        required: false
+        default: ""
+      linkedin_post_id:
+        description: "Re-generate the LinkedIn kit for this post id (optional)."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: content-pipeline
+  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout content-studio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: studio
 
       - name: Checkout deepakkondappa.codes repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Deepak-2026hb33016/Deepak-2026hb33016.github.io
           token: ${{ secrets.PORTFOLIO_SYNC_TOKEN }}
           path: portfolio
 
-      - name: Generate /blog-N Pages & Sitemap
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Approve post (manual runs only)
+        if: github.event_name == 'workflow_dispatch' && inputs.approve_id != ''
+        working-directory: studio
+        env:
+          APPROVE_ID: ${{ inputs.approve_id }}
+        run: python scripts/approve_post.py "$APPROVE_ID"
+
+      - name: Build site feed from approved posts
+        working-directory: studio
+        env:
+          LINKEDIN_OUT: ${{ github.workspace }}/linkedin-ready.md
+          LINKEDIN_POST_ID: ${{ inputs.linkedin_post_id || inputs.approve_id }}
+        run: python scripts/build_site_feed.py
+
+      - name: Generate article pages, feed and sitemap for the portfolio
         run: node studio/scripts/build-and-sync.mjs
 
-      - name: Commit & Deploy to deepakkondappa.codes
+      - name: Save feed back to content-studio
+        working-directory: studio
         run: |
-          cd portfolio
           git config user.name "content-studio-publisher"
           git config user.email "actions@users.noreply.github.com"
-          git add blog-* site-data/insights sitemap.xml
-          git diff --cached --quiet || git commit -m "chore(blog): auto-publish field notes"
-          git push
+          git add queue/posts.json site-data
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: update companion feed"
+            git pull --rebase origin main
+            git push
+          fi
 
-      - name: Output Ready-to-Post LinkedIn Copy
-        if: hashFiles('linkedin-ready.txt') != ''
+      - name: Deploy to deepakkondappa.codes
+        working-directory: portfolio
         run: |
-          echo "### Ready-to-Post LinkedIn Copy" >> $GITHUB_STEP_SUMMARY
-          echo '```text' >> $GITHUB_STEP_SUMMARY
-          cat linkedin-ready.txt >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          git config user.name "content-studio-publisher"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(blog): auto-publish field notes"
+            git pull --rebase origin main
+            git push
+          else
+            echo "Portfolio already up to date."
+          fi
+
+      - name: LinkedIn copy (step summary)
+        if: hashFiles('linkedin-ready.md') != ''
+        run: cat linkedin-ready.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: LinkedIn copy (issue, so you get an email)
+        if: hashFiles('linkedin-ready.md') != ''
+        continue-on-error: true
+        working-directory: studio
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create \
+            --title "LinkedIn kit ready ($(date -u +%Y-%m-%d))" \
+            --body-file ../linkedin-ready.md
