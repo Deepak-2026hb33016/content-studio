@@ -1,10 +1,20 @@
 {
   "id": "post-001",
-  "slug": "/insights/cms-handoff-lag",
-  "scheduled_date": "2026-11-26",
+  "slug": "cms-handoff-lag",
+  "route": "/insights/cms-handoff-lag/",
+  "url": "https://deepakkondappa.codes/insights/cms-handoff-lag",
+  "status": "approved",
+  "title": "Fixing the CMS Handoff Lag",
+  "summary": "An architectural approach to aligning product management, engineering, and content authoring to eliminate deployment bottlenecks.",
+  "tag": "STRUCTURAL LOGIC",
   "pillar": "STRUCTURAL LOGIC",
-  "title": "post-001",
-  "summary": "",
-  "sections": [],
+  "date": "2026-11-26",
+  "scheduled_date": "2026-11-26",
+  "sections": [
+    "Problem: Content authoring bottlenecks persist because teams treat CMS implementation as a copywriting task rather than an architectural workflow. When product managers, developers, and content authors operate without shared structural models, handoff lag multiplies and simple page updates require engineering intervention.",
+    "AS-IS vs. TO-BE: In the as-is state, developers build brittle, over-customized components while authors fight rigid templates, leading to constant friction and delayed campaigns. In the to-be state, unified component governance and strict content models allow authors to self-serve safely within guardrails while developers focus on core system performance.",
+    "Trade-offs: Enforcing strict component governance reduces authoring flexibility and increases upfront planning time for product teams. However, this trade-off eliminates downstream regression bugs, cuts deployment times, and maintains structural consistency across the digital estate.",
+    "Checklist: 1. Define unified component schemas across engineering and content teams. 2. Establish clear guardrails for authoring within the design system. 3. Automate validation checks for content models during CI/CD pipelines. 4. Audit handoff workflows quarterly to measure author self-sufficiency."
+  ],
   "source_hook": "Teams treat CMS authoring like typing text, ignoring component governance and handoff lag between PM, dev, and authors."
 }
