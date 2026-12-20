@@ -2,11 +2,16 @@ name: Prepare Content Drafts
 
 on:
   schedule:
-    - cron: "30 2 * * 1,4"
+    - cron: "30 2 * * 1,4"      # Mon + Thu, 08:00 IST
   workflow_dispatch:
 
 permissions:
   contents: write
+  issues: write
+
+concurrency:
+  group: content-pipeline
+  cancel-in-progress: false
 
 jobs:
   generate-drafts:
@@ -26,18 +31,26 @@ jobs:
       - name: Generate drafts for upcoming posts
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: python scripts/prepare_drafts.py
 
-      - name: Build companion site feed
-        run: python scripts/build_site_feed.py
-
-      - name: Commit generated drafts and feed
+      - name: Commit generated drafts
+        if: always()
         run: |
           git config user.name "content-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add queue/posts.json drafts/ site-data/
+          git add queue/posts.json drafts/
           if ! git diff --staged --quiet; then
-            git commit -m "chore: generate drafts and update companion feed"
+            git commit -m "chore: generate drafts for review"
             git pull --rebase origin main
             git push
           fi
+
+      - name: Tell me drafts are ready
+        if: hashFiles('drafts-summary.md') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create \
+            --title "Drafts ready for review ($(date -u +%Y-%m-%d))" \
+            --body-file drafts-summary.md
